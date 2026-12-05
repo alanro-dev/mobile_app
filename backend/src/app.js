@@ -4,6 +4,7 @@ const cors = require('cors');
 const authRoutes = require('./routes/auth.routes');
 const usersRoutes = require('./routes/users.routes');
 const profileRoutes = require('./routes/profile.routes');
+const assetsRoutes = require('./routes/assets.routes');
 
 const app = express();
 
@@ -19,6 +20,7 @@ app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth', authRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api/profile', profileRoutes);
+app.use('/api/assets', assetsRoutes);
 
 // 404 handler
 app.use((req, res) => {

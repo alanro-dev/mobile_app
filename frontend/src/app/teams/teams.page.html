@@ -1,0 +1,212 @@
+<ion-content class="teams-content" [fullscreen]="true">
+  <div class="teams-container">
+
+    <button class="back-btn" type="button" (click)="goBack()">
+      <ion-icon name="chevron-back-outline"></ion-icon>
+      <span>Hub</span>
+    </button>
+
+    <!-- Loading -->
+    <div class="state-block" *ngIf="loading && agents.length === 0">
+      <ion-spinner name="crescent"></ion-spinner>
+      <p>Loading your agents…</p>
+    </div>
+
+    <!-- Error -->
+    <div class="state-block error" *ngIf="!loading && errorMessage">
+      <ion-icon name="alert-circle-outline"></ion-icon>
+      <p>{{ errorMessage }}</p>
+    </div>
+
+    <ng-container *ngIf="!errorMessage && (!loading || agents.length > 0)">
+
+      <!-- ═════════════ LIST ═════════════ -->
+      <ng-container *ngIf="!editing">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">Teams</h1>
+            <p class="page-subtitle">{{ teams.length }} of {{ maxTeams }} saved</p>
+          </div>
+          <button class="primary-btn" type="button" (click)="newTeam()" [disabled]="!canCreate">
+            <ion-icon name="add-outline"></ion-icon>
+            <span>New team</span>
+          </button>
+        </div>
+
+        <div class="state-block" *ngIf="agents.length === 0">
+          <ion-icon name="people-outline"></ion-icon>
+          <p>You need agents on your profile before building a team.</p>
+        </div>
+
+        <div class="state-block" *ngIf="agents.length > 0 && teams.length === 0">
+          <ion-icon name="people-outline"></ion-icon>
+          <p>No teams yet. Build your first squad of up to {{ teamSize }} agents.</p>
+        </div>
+
+        <div class="team-card" *ngFor="let card of teamCards" (click)="editTeam(card.team)">
+          <div class="team-card-top">
+            <span class="team-name">{{ card.team.name }}</span>
+            <button
+              class="delete-btn"
+              type="button"
+              [class.armed]="confirmDeleteId === card.team.id"
+              (click)="deleteTeam(card.team, $event)"
+              [attr.aria-label]="'Delete ' + card.team.name"
+            >
+              <ion-icon name="trash-outline"></ion-icon>
+              <span *ngIf="confirmDeleteId === card.team.id">Tap again</span>
+            </button>
+          </div>
+
+          <div class="member-row">
+            <div class="member" *ngFor="let slot of card.slots">
+              <div class="member-icon" [class.empty]="!slot.key" [class.missing]="slot.key && !slot.agent">
+                <img *ngIf="slot.agent?.iconUrl" [src]="slot.agent?.iconUrl" [alt]="slot.agent?.name" />
+                <ion-icon *ngIf="slot.agent && !slot.agent.iconUrl" name="person-outline"></ion-icon>
+                <ion-icon *ngIf="slot.key && !slot.agent" name="help-outline"></ion-icon>
+              </div>
+              <span class="member-name">{{ slot.agent ? slot.agent.name : slot.key ? 'Unavailable' : '' }}</span>
+            </div>
+          </div>
+
+          <div class="team-meta">
+            <span>Avg Lv. {{ card.avgLevel }}</span>
+            <span *ngIf="card.specialties.length">· {{ card.specialties.join(' / ') }}</span>
+            <span class="warn" *ngIf="card.missing > 0">· {{ card.missing }} unavailable</span>
+          </div>
+        </div>
+      </ng-container>
+
+      <!-- ═════════════ EDITOR ═════════════ -->
+      <ng-container *ngIf="editing">
+        <div class="page-head">
+          <h1 class="page-title">{{ editingId ? 'Edit team' : 'New team' }}</h1>
+        </div>
+
+        <label class="field-label" for="team-name">Team name</label>
+        <input
+          id="team-name"
+          class="text-input"
+          type="text"
+          autocomplete="off"
+          [maxLength]="maxNameLength"
+          [value]="draftName"
+          (input)="onNameInput($any($event.target).value)"
+        />
+
+        <div class="field-label">Members ({{ teamSize }} max)</div>
+        <div class="slot-row">
+          <div
+            class="slot"
+            *ngFor="let slot of slots; let i = index"
+            [class.filled]="slot.agent"
+            [class.active]="pickerSlot === i"
+            (click)="openPicker(i)"
+          >
+            <ng-container *ngIf="slot.agent">
+              <div class="slot-icon">
+                <img *ngIf="slot.agent.iconUrl" [src]="slot.agent.iconUrl" [alt]="slot.agent.name" />
+                <ion-icon *ngIf="!slot.agent.iconUrl" name="person-outline"></ion-icon>
+              </div>
+              <span class="slot-name">{{ slot.agent.name }}</span>
+              <span class="slot-sub">Lv. {{ slot.agent.level }}</span>
+            </ng-container>
+
+            <ng-container *ngIf="!slot.agent && slot.key">
+              <div class="slot-icon missing"><ion-icon name="help-outline"></ion-icon></div>
+              <span class="slot-name">Unavailable</span>
+              <span class="slot-sub">not on roster</span>
+            </ng-container>
+
+            <ng-container *ngIf="!slot.agent && !slot.key">
+              <div class="slot-icon empty"><ion-icon name="add-outline"></ion-icon></div>
+              <span class="slot-name muted">Add agent</span>
+            </ng-container>
+
+            <button
+              class="slot-clear"
+              type="button"
+              *ngIf="slot.key"
+              (click)="clearSlot(i, $event)"
+              [attr.aria-label]="'Remove member ' + (i + 1)"
+            >
+              <ion-icon name="close-outline"></ion-icon>
+            </button>
+          </div>
+        </div>
+
+        <!-- Agent picker -->
+        <div class="picker" *ngIf="pickerSlot !== null">
+          <div class="picker-head">
+            <span class="picker-title">Choose an agent for slot {{ pickerSlot + 1 }}</span>
+            <button class="link-btn" type="button" (click)="closePicker(); $event.stopPropagation()">Close</button>
+          </div>
+          <input
+            class="text-input"
+            type="search"
+            placeholder="Search agents"
+            autocomplete="off"
+            [value]="pickerSearch"
+            (input)="onPickerSearch($any($event.target).value)"
+          />
+          <div class="picker-list">
+            <button class="picker-item" type="button" *ngFor="let agent of pickerAgents" (click)="pickAgent(agent)">
+              <span class="picker-icon">
+                <img *ngIf="agent.iconUrl" [src]="agent.iconUrl" [alt]="agent.name" />
+                <ion-icon *ngIf="!agent.iconUrl" name="person-outline"></ion-icon>
+              </span>
+              <span class="picker-name">{{ agent.name }}</span>
+              <span class="picker-meta">Lv. {{ agent.level }} · {{ agent.attribute }} · {{ agent.specialty }}</span>
+            </button>
+            <p class="empty-note" *ngIf="pickerAgents.length === 0">No agents available.</p>
+          </div>
+        </div>
+
+        <!-- Composition -->
+        <div class="section-label">Composition</div>
+        <div class="comp-card">
+          <div class="comp-row">
+            <span class="comp-label">Average level</span>
+            <span class="comp-value">{{ avgLevel }}</span>
+          </div>
+          <div class="comp-row">
+            <span class="comp-label">Attributes</span>
+            <span class="comp-value">{{ attributes.length ? attributes.join(' · ') : '–' }}</span>
+          </div>
+          <div class="comp-row">
+            <span class="comp-label">Specialties</span>
+            <span class="comp-value">{{ specialties.length ? specialties.join(' · ') : '–' }}</span>
+          </div>
+        </div>
+
+        <!-- Combined stats -->
+        <div class="section-label">Combined stats</div>
+        <div class="stats-card">
+          <div class="stats-row stats-head">
+            <span></span>
+            <span class="cell" *ngFor="let slot of slots">{{ slot.agent ? slot.agent.name : '–' }}</span>
+            <span class="cell total">Team</span>
+          </div>
+          <div class="stats-row" *ngFor="let row of statRows">
+            <span class="stat-label">{{ row.label }} <em>{{ row.tag }}</em></span>
+            <span class="cell" *ngFor="let cell of row.cells">{{ cell }}</span>
+            <span class="cell total">{{ row.total }}</span>
+          </div>
+        </div>
+        <p class="note">Σ adds the members together, avg takes their average. These are the stats shown on your profile, not in-battle buffs.</p>
+
+        <p class="form-error" *ngIf="formError">{{ formError }}</p>
+
+        <div class="editor-actions">
+          <button class="secondary-btn" type="button" (click)="cancelEdit()">Cancel</button>
+          <button class="primary-btn grow" type="button" (click)="saveTeam()">Save team</button>
+        </div>
+      </ng-container>
+
+    </ng-container>
+  </div>
+</ion-content>
+
+<ion-footer class="app-footer">
+  <app-tab-bar active="hub"></app-tab-bar>
+</ion-footer>

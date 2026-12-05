@@ -1,11 +1,18 @@
 <ion-content class="detail-content" [fullscreen]="true">
   <div class="detail-container">
 
-    <!-- Back button -->
-    <button class="back-btn" type="button" (click)="goBack()">
-      <ion-icon name="chevron-back-outline"></ion-icon>
-      <span>Roster</span>
-    </button>
+    <!-- Back button + build card -->
+    <div class="top-row">
+      <button class="back-btn" type="button" (click)="goBack()">
+        <ion-icon name="chevron-back-outline"></ion-icon>
+        <span>Roster</span>
+      </button>
+
+      <button class="share-card-btn" type="button" *ngIf="!loading && !errorMessage && agent" (click)="openBuildCard()">
+        <ion-icon name="image-outline"></ion-icon>
+        <span>Build card</span>
+      </button>
+    </div>
 
     <!-- Loading -->
     <div class="state-block" *ngIf="loading">
@@ -122,3 +129,15 @@
 
   </div>
 </ion-content>
+
+<ion-footer class="app-footer">
+  <app-tab-bar active="characters"></app-tab-bar>
+</ion-footer>
+
+<app-build-card-preview
+  *ngIf="showBuildCard && agent"
+  [agent]="agent"
+  [playerName]="playerName"
+  [uid]="uid"
+  (closed)="closeBuildCard()"
+></app-build-card-preview>

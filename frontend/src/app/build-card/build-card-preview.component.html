@@ -1,0 +1,52 @@
+<div class="backdrop" (click)="onBackdropClick($event)">
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="Build card">
+
+    <div class="sheet-header">
+      <h2 class="sheet-title">Build card</h2>
+      <button class="icon-btn" type="button" (click)="close()" aria-label="Close">
+        <ion-icon name="close-outline"></ion-icon>
+      </button>
+    </div>
+
+    <div class="preview">
+      <div class="preview-loading" *ngIf="rendering && !imageUrl">
+        <ion-spinner name="crescent"></ion-spinner>
+        <p>Drawing your card…</p>
+      </div>
+
+      <img
+        *ngIf="imageUrl"
+        class="preview-img"
+        [class.dim]="rendering"
+        [src]="imageUrl"
+        [alt]="agent.name + ' build card'"
+      />
+
+      <p class="preview-error" *ngIf="errorMessage">{{ errorMessage }}</p>
+    </div>
+
+    <div class="options">
+      <label class="option" [class.disabled]="!playerName">
+        <input type="checkbox" [checked]="showPlayer && !!playerName" [disabled]="!playerName" (change)="onToggle('player', $event)" />
+        <span>Show player name</span>
+      </label>
+      <label class="option" [class.disabled]="!uid">
+        <input type="checkbox" [checked]="showUid && !!uid" [disabled]="!uid" (change)="onToggle('uid', $event)" />
+        <span>Show UID</span>
+      </label>
+    </div>
+
+    <div class="actions">
+      <button class="btn primary" type="button" (click)="download()" [disabled]="!imageUrl || rendering">
+        <ion-icon name="download-outline"></ion-icon>
+        <span>Download PNG</span>
+      </button>
+      <button class="btn" type="button" *ngIf="canShare" (click)="share()" [disabled]="!imageUrl || rendering">
+        <ion-icon name="share-social-outline"></ion-icon>
+        <span>Share</span>
+      </button>
+    </div>
+
+    <p class="hint">On a phone you can also press and hold the image to save it.</p>
+  </div>
+</div>

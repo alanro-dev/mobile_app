@@ -1,8 +1,7 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
-import { IonContent, IonIcon, ToastController } from '@ionic/angular';
-import { IonFooter } from '@ionic/angular';
+import { IonContent, IonFooter, IonIcon, ToastController } from '@ionic/angular';
 import { AppTabBarComponent } from '../app-tab-bar/app-tab-bar.component';
 
 // One entry per button on the hub. Fill in `route` once the destination
@@ -21,7 +20,7 @@ export interface HubItem {
   styleUrls: ['hub.page.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.Default,
-  imports: [CommonModule, IonContent, IonIcon, IonFooter, AppTabBarComponent],
+  imports: [AppTabBarComponent, IonFooter, CommonModule, IonContent, IonIcon],
 })
 export class HubPage {
   // TODO: set each `route` as the destination views are built.
@@ -45,10 +44,10 @@ export class HubPage {
       route: '/analytics',
     },
     {
-      label: 'Section Three',
-      description: 'Not set up yet',
+      label: 'Teams',
+      description: 'Build and save squads',
       icon: 'layers-outline',
-      route: null,
+      route: '/teams',
     },
     {
       label: 'Section Four',

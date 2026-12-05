@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, ChangeDetectorRef, Component } from '@angular/
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { IonContent, IonIcon, IonSpinner, ViewWillEnter } from '@ionic/angular';
+import { IonContent, IonFooter, IonIcon, IonSpinner, ViewWillEnter } from '@ionic/angular';
+import { AppTabBarComponent } from '../app-tab-bar/app-tab-bar.component';
+import { BuildCardPreviewComponent } from '../build-card/build-card-preview.component';
 
 import { AgentSkill, AgentSummary, ZzzProfileService } from '../services/zzz-profile.service';
 
@@ -42,16 +44,21 @@ const STAT_DISPLAY: { key: keyof AgentSummary['stats']; label: string; percent: 
 @Component({
   selector: 'app-character-detail',
   templateUrl: './character-detail.page.html',
-  styleUrls: ['./character-detail.page.scss'],
+  styleUrls: ['./character-detail.page.scss', './character-detail.page.extra.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.Default,
-  imports: [CommonModule, FormsModule, IonContent, IonIcon, IonSpinner],
+  imports: [AppTabBarComponent, BuildCardPreviewComponent, IonFooter, CommonModule, FormsModule, IonContent, IonIcon, IonSpinner],
 })
 export class CharacterDetailPage implements ViewWillEnter {
   agent: AgentSummary | null = null;
   loading = true;
   errorMessage = '';
   activeTab: TabId = 'overview';
+
+  // Build card (image export)
+  showBuildCard = false;
+  playerName: string | null = null;
+  uid: string | null = null;
 
   constructor(
     private route: ActivatedRoute,
@@ -76,6 +83,8 @@ export class CharacterDetailPage implements ViewWillEnter {
     this.profileService.getProfile().subscribe({
       next: (profile) => {
         this.loading = false;
+        this.playerName = profile.nickname ?? null;
+        this.uid = profile.uid ?? null;
         const found = profile.agents.find((a) => a.snapshotId === snapshotId);
         if (!found) {
           this.errorMessage = 'This agent could not be found in your latest profile snapshot.';
@@ -94,6 +103,16 @@ export class CharacterDetailPage implements ViewWillEnter {
 
   setTab(tab: TabId): void {
     this.activeTab = tab;
+    this.changeDetector.detectChanges();
+  }
+
+  openBuildCard(): void {
+    this.showBuildCard = true;
+    this.changeDetector.detectChanges();
+  }
+
+  closeBuildCard(): void {
+    this.showBuildCard = false;
     this.changeDetector.detectChanges();
   }
 

@@ -1,0 +1,32 @@
+// Top row: back button on the left, "Build card" action on the right.
+// Loaded alongside character-detail.page.scss (see styleUrls in the component).
+
+.top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.share-card-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-card, #1a1d27);
+  border: 1px solid var(--border-color, #2e3450);
+  border-radius: 999px;
+  padding: 7px 14px;
+  color: var(--accent, #5b7fff);
+  font-family: var(--font, 'Inter', system-ui, sans-serif);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+
+  ion-icon { font-size: 17px; }
+
+  &:hover {
+    border-color: var(--accent, #5b7fff);
+    background: rgba(91, 127, 255, 0.1);
+  }
+}

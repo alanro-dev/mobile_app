@@ -37,4 +37,9 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./analytics/analytics.page').then((m) => m.AnalyticsPage),
   },
+  {
+    path: 'teams',
+    canActivate: [authGuard],
+    loadComponent: () => import('./teams/teams.page').then((m) => m.TeamsPage),
+  },
 ];
