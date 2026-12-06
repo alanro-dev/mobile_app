@@ -50,10 +50,10 @@ export class HubPage {
       route: '/teams',
     },
     {
-      label: 'Section Four',
-      description: 'Not set up yet',
-      icon: 'sparkles-outline',
-      route: null,
+      label: 'Changes',
+      description: 'See what changed after a refresh',
+      icon: 'git-compare-outline',
+      route: '/changes',
     },
   ];
 

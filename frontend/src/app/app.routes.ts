@@ -42,4 +42,9 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./teams/teams.page').then((m) => m.TeamsPage),
   },
+  {
+    path: 'changes',
+    canActivate: [authGuard],
+    loadComponent: () => import('./changes/changes.page').then((m) => m.ChangesPage),
+  },
 ];

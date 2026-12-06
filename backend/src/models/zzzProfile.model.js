@@ -162,6 +162,28 @@ async function getSkillSnapshots(agentSnapshotId) {
   return rows;
 }
 
+// A specific snapshot, but only if it belongs to this user.
+async function getSnapshotForUser(userId, snapshotId) {
+  const { rows } = await pool.query(
+    `SELECT * FROM profile_snapshots WHERE id = $1 AND user_id = $2`,
+    [snapshotId, userId]
+  );
+  return rows[0] || null;
+}
+
+// The snapshot taken immediately before `snapshot`, for the same UID.
+async function getPreviousSnapshot(userId, snapshot) {
+  const { rows } = await pool.query(
+    `SELECT * FROM profile_snapshots
+     WHERE user_id = $1 AND uid = $2
+       AND (fetched_at, id) < ($3::timestamptz, $4::uuid)
+     ORDER BY fetched_at DESC, id DESC
+     LIMIT 1`,
+    [userId, snapshot.uid, snapshot.fetched_at, snapshot.id]
+  );
+  return rows[0] || null;
+}
+
 // ─── Batched reads (used by GET /api/profile) ────────────────────────────────
 // One query per table for the WHOLE roster, instead of several per agent.
 
@@ -274,6 +296,8 @@ module.exports = {
   getDiscSnapshots,
   getDiscSubstats,
   getSkillSnapshots,
+  getSnapshotForUser,
+  getPreviousSnapshot,
   getWeaponSnapshotsForAgents,
   getDiscSnapshotsForAgents,
   getDiscSubstatsForDiscs,

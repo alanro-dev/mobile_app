@@ -1,0 +1,117 @@
+<ion-content class="changes-content" [fullscreen]="true">
+  <div class="changes-container">
+
+    <button class="back-btn" type="button" (click)="goBack()">
+      <ion-icon name="chevron-back-outline"></ion-icon>
+      <span>Hub</span>
+    </button>
+
+    <div class="page-head">
+      <div class="head-text">
+        <h1 class="page-title">Changes</h1>
+        <p class="page-subtitle" *ngIf="rangeLabel">{{ rangeLabel }}</p>
+        <p class="page-subtitle" *ngIf="!rangeLabel">What changed since your last refresh</p>
+      </div>
+      <button class="primary-btn" type="button" (click)="refreshNow()" [disabled]="refreshing || loading">
+        <ion-icon name="refresh-outline" [class.spinning]="refreshing"></ion-icon>
+        <span>{{ refreshing ? 'Refreshing…' : 'Refresh now' }}</span>
+      </button>
+    </div>
+
+    <p class="banner" *ngIf="refreshMessage" [class.error]="refreshFailed">{{ refreshMessage }}</p>
+
+    <!-- Loading -->
+    <div class="state-block" *ngIf="loading && !diff">
+      <ion-spinner name="crescent"></ion-spinner>
+      <p>Comparing snapshots…</p>
+    </div>
+
+    <!-- Error -->
+    <div class="state-block error" *ngIf="!loading && errorMessage">
+      <ion-icon name="alert-circle-outline"></ion-icon>
+      <p>{{ errorMessage }}</p>
+      <button class="secondary-btn" type="button" *ngIf="compareFrom" (click)="onCompareChange('')">Compare with previous</button>
+    </div>
+
+    <ng-container *ngIf="diff && !errorMessage">
+
+      <!-- First snapshot: nothing to compare yet -->
+      <div class="state-block" *ngIf="!diff.hasPrevious">
+        <ion-icon name="git-compare-outline"></ion-icon>
+        <p>This is your first snapshot, so there is nothing to compare yet. Refresh after your next play session and the differences will show up here.</p>
+      </div>
+
+      <ng-container *ngIf="diff.hasPrevious">
+
+        <!-- Compare selector -->
+        <div class="compare-row" *ngIf="compareOptions.length > 1">
+          <label class="compare-label" for="compare-from">Compare with</label>
+          <select id="compare-from" class="compare-select" (change)="onCompareChange($any($event.target).value)">
+            <option value="" [selected]="compareFrom === ''">Previous snapshot</option>
+            <option *ngFor="let opt of compareOptions" [value]="opt.id" [selected]="compareFrom === opt.id">{{ opt.label }}</option>
+          </select>
+        </div>
+
+        <!-- Summary -->
+        <div class="summary-row">
+          <span class="summary-chip" [class.zero]="diff.summary.changedAgents === 0">{{ diff.summary.changedAgents }} changed</span>
+          <span class="summary-chip new" [class.zero]="diff.summary.newAgents === 0">{{ diff.summary.newAgents }} new</span>
+          <span class="summary-chip removed" [class.zero]="diff.summary.removedAgents === 0">{{ diff.summary.removedAgents }} removed</span>
+        </div>
+
+        <!-- Account-level changes -->
+        <div class="account-card" *ngIf="accountRows.length > 0">
+          <div class="change-row" *ngFor="let row of accountRows">
+            <ion-icon class="trend" [ngClass]="row.trend" [name]="row.trend === 'down' ? 'trending-down-outline' : 'trending-up-outline'"></ion-icon>
+            <span class="change-text">{{ row.text }}</span>
+          </div>
+        </div>
+
+        <!-- Nothing changed -->
+        <div class="state-block" *ngIf="agentViews.length === 0 && accountRows.length === 0">
+          <ion-icon name="checkmark-circle-outline"></ion-icon>
+          <p>Nothing changed between these two snapshots.</p>
+        </div>
+
+        <!-- Agent cards -->
+        <div class="agent-card" *ngFor="let view of agentViews" [ngClass]="'status-' + view.status">
+          <button class="agent-head" type="button" (click)="toggle(view)" [attr.aria-expanded]="view.expanded">
+            <span class="agent-icon">
+              <img *ngIf="view.iconUrl" [src]="view.iconUrl" [alt]="view.name" />
+              <ion-icon *ngIf="!view.iconUrl" name="person-outline"></ion-icon>
+            </span>
+            <span class="agent-info">
+              <span class="agent-name">{{ view.name }}</span>
+              <span class="agent-sub">{{ view.subtitle }}</span>
+            </span>
+            <span class="status-badge" [ngClass]="'status-' + view.status">{{ view.statusLabel }}</span>
+            <ion-icon class="chevron" *ngIf="view.sections.length > 0" [class.open]="view.expanded" name="chevron-down-outline"></ion-icon>
+          </button>
+
+          <div class="agent-body" *ngIf="view.expanded">
+            <div class="section" *ngFor="let section of view.sections">
+              <div class="section-title">{{ section.title }}</div>
+              <div class="change-row" *ngFor="let row of section.rows">
+                <ion-icon
+                  class="trend"
+                  [ngClass]="row.trend"
+                  [name]="row.trend === 'up' ? 'arrow-up-outline' : row.trend === 'down' ? 'arrow-down-outline' : 'swap-horizontal-outline'"
+                ></ion-icon>
+                <div class="change-main">
+                  <span class="change-text">{{ row.text }}</span>
+                  <span class="change-detail" *ngFor="let detail of row.details" [ngClass]="row.trend">{{ detail }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </ng-container>
+    </ng-container>
+
+  </div>
+</ion-content>
+
+<ion-footer class="app-footer">
+  <app-tab-bar active="hub"></app-tab-bar>
+</ion-footer>

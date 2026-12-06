@@ -6,6 +6,7 @@ const router = express.Router();
 
 router.get('/', authMiddleware, profileController.getProfile);
 router.get('/history', authMiddleware, profileController.getHistory);
+router.get('/diff', authMiddleware, profileController.getDiff);
 router.post('/refresh', authMiddleware, profileController.refreshProfile);
 
 module.exports = router;

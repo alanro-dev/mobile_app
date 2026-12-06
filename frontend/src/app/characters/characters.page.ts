@@ -13,6 +13,7 @@ import {
 import { AppTabBarComponent } from '../app-tab-bar/app-tab-bar.component';
 import { AgentSummary, ZzzProfileService } from '../services/zzz-profile.service';
 import { FavoritesService } from '../services/favorites.service';
+import { ZzzDiffService } from '../services/zzz-diff.service';
 
 type FilterKey = 'attribute' | 'specialty' | 'rarity';
 type SortKey = 'level' | 'name' | 'rarity' | 'atk' | 'hp' | 'critRate' | 'critDmg';
@@ -74,6 +75,7 @@ export class CharactersPage implements ViewWillEnter {
   constructor(
     private profileService: ZzzProfileService,
     private favoritesService: FavoritesService,
+    private diffService: ZzzDiffService,
     private router: Router,
     private toastCtrl: ToastController,
     private changeDetector: ChangeDetectorRef
@@ -126,6 +128,7 @@ export class CharactersPage implements ViewWillEnter {
       next: () => {
         this.refreshing = false;
         this.loadProfile();
+        this.announceChanges();
       },
       error: async (err: Error) => {
         this.refreshing = false;
@@ -139,12 +142,39 @@ export class CharactersPage implements ViewWillEnter {
   onPullRefresh(event: Event): void {
     const detail = (event as CustomEvent<{ complete: () => void }>).detail;
     this.profileService.refreshProfile().subscribe({
-      next: () => this.loadProfile(() => detail.complete()),
+      next: () => {
+        this.loadProfile(() => detail.complete());
+        this.announceChanges();
+      },
       error: async (err: Error) => {
         // Refresh refused (cooldown, Enka down…): tell the user, still re-read stored data.
         await this.showToast(err.message);
         this.loadProfile(() => detail.complete());
       },
+    });
+  }
+
+  /**
+   * After a successful refresh, tell the user what it changed (and link to the
+   * Changes page). Purely informational: if the diff can't be loaded, say nothing.
+   */
+  private announceChanges(): void {
+    this.diffService.getDiff().subscribe({
+      next: async (diff) => {
+        if (!diff.hasPrevious) return; // first snapshot: nothing to compare
+        const total = diff.summary.totalChanges;
+        const toast = await this.toastCtrl.create({
+          message:
+            total > 0
+              ? `Profile updated · ${total} change${total === 1 ? '' : 's'}`
+              : 'Profile updated · nothing changed',
+          duration: 5000,
+          color: 'success',
+          buttons: total > 0 ? [{ text: 'View', handler: () => this.router.navigate(['/changes']) }] : [],
+        });
+        await toast.present();
+      },
+      error: () => undefined,
     });
   }
 
