@@ -7,6 +7,8 @@ import { AppTabBarComponent } from '../app-tab-bar/app-tab-bar.component';
 import { BuildCardPreviewComponent } from '../build-card/build-card-preview.component';
 
 import { AgentSkill, AgentSummary, ZzzProfileService } from '../services/zzz-profile.service';
+import { BuildScoreService } from '../services/build-score.service';
+import { AgentBuildScore, BUILD_PROFILES, DiscScore, ProfileId, getProfile } from '../services/build-score';
 
 type TabId = 'overview' | 'skills' | 'gear';
 
@@ -60,10 +62,17 @@ export class CharacterDetailPage implements ViewWillEnter {
   playerName: string | null = null;
   uid: string | null = null;
 
+  // Build score (estimated disc quality)
+  readonly buildProfiles = BUILD_PROFILES;
+  profileId: ProfileId = 'crit';
+  buildScore: AgentBuildScore | null = null;
+  private discScoreBySlot = new Map<number, DiscScore>();
+
   constructor(
     private route: ActivatedRoute,
     private router: Router,
     private profileService: ZzzProfileService,
+    private scores: BuildScoreService,
     private changeDetector: ChangeDetectorRef
   ) {}
 
@@ -90,6 +99,8 @@ export class CharacterDetailPage implements ViewWillEnter {
           this.errorMessage = 'This agent could not be found in your latest profile snapshot.';
         } else {
           this.agent = found;
+          this.profileId = this.scores.profileFor(this.uid ?? '', found);
+          this.computeScore();
         }
         this.changeDetector.detectChanges();
       },
@@ -104,6 +115,44 @@ export class CharacterDetailPage implements ViewWillEnter {
   setTab(tab: TabId): void {
     this.activeTab = tab;
     this.changeDetector.detectChanges();
+  }
+
+  // ── Build score ─────────────────────────────────────────────────────────────
+
+  selectProfile(id: ProfileId): void {
+    if (!this.agent) return;
+    this.profileId = id;
+    this.scores.setProfile(this.uid ?? '', this.agent, id);
+    this.computeScore();
+    this.changeDetector.detectChanges();
+  }
+
+  private computeScore(): void {
+    if (!this.agent || !this.agent.discs || this.agent.discs.length === 0) {
+      this.buildScore = null;
+      this.discScoreBySlot = new Map();
+      return;
+    }
+    this.buildScore = this.scores.scoreAgent(this.uid ?? '', this.agent);
+    this.discScoreBySlot = new Map(this.buildScore.discs.map((d) => [d.slot, d]));
+  }
+
+  get profileDescription(): string {
+    return getProfile(this.profileId).description;
+  }
+
+  discScoreFor(slot: number): DiscScore | null {
+    return this.discScoreBySlot.get(slot) ?? null;
+  }
+
+  /** 'core' | 'minor' | 'wasted' for the i-th substat of the disc in `slot`. */
+  subTier(slot: number, index: number): string {
+    return this.discScoreBySlot.get(slot)?.substats[index]?.tier ?? 'minor';
+  }
+
+  /** Compact score for the build card image. */
+  get cardScore(): { value: number; grade: string } | null {
+    return this.buildScore ? { value: this.buildScore.score, grade: this.buildScore.grade } : null;
   }
 
   openBuildCard(): void {

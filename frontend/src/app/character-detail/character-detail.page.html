@@ -80,6 +80,42 @@
       <!-- Gear tab -->
       <div class="tab-panel" *ngIf="activeTab === 'gear'">
 
+        <!-- Build score -->
+        <div class="score-card" *ngIf="buildScore">
+          <div class="score-top">
+            <div class="score-ring" [ngClass]="'grade-' + buildScore.grade">
+              <span class="score-number">{{ buildScore.score }}</span>
+              <span class="score-grade">{{ buildScore.grade }}</span>
+            </div>
+            <div class="score-info">
+              <span class="score-title">Build score</span>
+              <span class="score-sub">
+                {{ buildScore.filledSlots }}/6 discs
+                <ng-container *ngIf="buildScore.weakest as w"> · weakest: Slot {{ w.slot }} ({{ w.score }})</ng-container>
+              </span>
+              <div class="set-chips" *ngIf="buildScore.sets.length > 0">
+                <span class="set-chip" *ngFor="let set of buildScore.sets" [class.active]="set.bonus">
+                  {{ set.name }} ×{{ set.count }}<em *ngIf="set.bonus"> {{ set.bonus }}</em>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="profile-label">Scored as</div>
+          <div class="profile-chips">
+            <button
+              type="button"
+              class="profile-chip"
+              *ngFor="let p of buildProfiles"
+              [class.active]="p.id === profileId"
+              (click)="selectProfile(p.id)"
+            >{{ p.label }}</button>
+          </div>
+          <p class="score-note">
+            {{ profileDescription }} This is an estimate: it counts how many substat upgrades landed on stats this profile values. A slot 4–6 main stat that doesn't fit costs 25% of that disc.
+          </p>
+        </div>
+
         <!-- W-Engine -->
         <div class="section-label">W-Engine</div>
         <div class="weapon-card" *ngIf="agent.weapon as w; else noWeapon">
@@ -106,15 +142,19 @@
           <div class="disc-card" *ngFor="let disc of agent.discs">
             <div class="disc-card-header">
               <span class="disc-slot">Slot {{ disc.slot }}</span>
-              <span class="disc-level">+{{ disc.level }}</span>
+              <span class="disc-header-right">
+                <span class="disc-score" *ngIf="discScoreFor(disc.slot) as ds" [ngClass]="'grade-' + ds.grade">{{ ds.grade }} · {{ ds.score }}</span>
+                <span class="disc-level">+{{ disc.level }}</span>
+              </span>
             </div>
             <span class="disc-set" *ngIf="disc.setName">{{ disc.setName }}</span>
             <div class="disc-main-stat" *ngIf="disc.mainStat">
               {{ disc.mainStat.name }}: {{ formatStatValue(disc.mainStat.value, disc.mainStat.isPercent) }}
             </div>
+            <span class="disc-warn" *ngIf="discScoreFor(disc.slot)?.mainStat === 'off'">Main stat doesn't fit this profile</span>
             <div class="disc-substats">
-              <span class="disc-substat" *ngFor="let sub of disc.subStats">
-                {{ sub.name }} +{{ formatStatValue(sub.value, sub.isPercent) }}
+              <span class="disc-substat" *ngFor="let sub of disc.subStats; let i = index" [ngClass]="'tier-' + subTier(disc.slot, i)">
+                {{ sub.name }} +{{ formatStatValue(sub.value, sub.isPercent) }}<em class="rolls" *ngIf="sub.rolls > 1"> ×{{ sub.rolls }}</em>
               </span>
             </div>
           </div>
@@ -139,5 +179,6 @@
   [agent]="agent"
   [playerName]="playerName"
   [uid]="uid"
+  [score]="cardScore"
   (closed)="closeBuildCard()"
 ></app-build-card-preview>

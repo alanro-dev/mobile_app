@@ -2,12 +2,17 @@ import { Injectable } from '@angular/core';
 
 import { environment } from '../../environments/environment';
 import { AgentSummary } from './zzz-profile.service';
+import { CardStyle, DEFAULT_CARD_STYLE, Palette, buildPalette, sanitizeCardStyle } from './card-style';
 
 export interface BuildCardOptions {
   playerName: string | null;
   uid: string | null;
   showPlayer: boolean;
   showUid: boolean;
+  /** Estimated build score to print on the card; null / omitted = don't show. */
+  score?: { value: number; grade: string } | null;
+  /** Theme, accent colour and sections; omitted = the default dark, full card. */
+  style?: CardStyle;
 }
 
 // ─── Data the card needs ──────────────────────────────────────────────────────
@@ -69,29 +74,23 @@ function toCardData(agent: AgentSummary): CardData {
   };
 }
 
-// ─── Look & layout ────────────────────────────────────────────────────────────
+// ─── Geometry (colours come from the chosen palette) ──────────────────────────
 
 const W = 1080;
-const H = 1808;
 const PAD = 48;
 const GAP = 20;
 const INNER = W - PAD * 2;
 
-const C = {
-  bg: '#0f1117',
-  card: '#1a1d27',
-  input: '#22263a',
-  border: '#2e3450',
-  accent: '#5b7fff',
-  accent2: '#8b5cf6',
-  text: '#e8eaf6',
-  muted: '#7b82a8',
-  gold: '#fbbf24',
-};
-
 const FONT = '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
-const RARITY_COLOR: Record<string, string> = { S: C.gold, A: C.accent2, B: C.accent };
+const HEADER_H_FULL = 330; // with the skill strip
+const HEADER_H_SLIM = 250; // without it
+const WEAPON_H = 136;
+const STATS_ROW_H = 42;
+const DISC_CELL_H = 244;
+const DISC_ROW_GAP = 16;
+const FOOTER_GAP = 34;
+const FOOTER_BOTTOM = 44;
 
 const SKILL_SHORT: Record<string, string> = {
   basic: 'Basic',
@@ -118,14 +117,28 @@ const STATS: { key: string; label: string; percent: boolean; decimals?: number }
   { key: 'energyRegen', label: 'Energy Regen', percent: false, decimals: 2 },
 ];
 
+// The six stats shown in "key stats" mode: two columns of three.
+const KEY_STAT_KEYS = ['hp', 'atk', 'def', 'critRate', 'critDmg', 'attributeDmgBonus'];
+
 const IMAGE_TIMEOUT_MS = 8000;
 
 type Ctx = CanvasRenderingContext2D;
 
+/** Where each section sits (y positions) and how tall the finished card is. */
+interface Layout {
+  headerH: number;
+  weaponY: number | null;
+  stats: { y: number; h: number; rows: number } | null;
+  discs: { titleY: number; top: number } | null;
+  footerY: number;
+  height: number;
+}
+
 /**
  * Draws a shareable "build card" for one agent onto a canvas and returns it as
  * a PNG. Plain Canvas 2D (no html-to-image dependency), so the output does not
- * depend on how the page happens to be styled.
+ * depend on how the page happens to be styled. The card's height follows the
+ * sections the user keeps.
  */
 @Injectable({ providedIn: 'root' })
 export class BuildCardService {
@@ -142,26 +155,66 @@ export class BuildCardService {
 
   async render(agent: AgentSummary, options: BuildCardOptions): Promise<Blob> {
     const data = toCardData(agent);
+    const style = sanitizeCardStyle(options.style ?? DEFAULT_CARD_STYLE);
+    const C = buildPalette(style);
+    const layout = this.computeLayout(style);
+
     await this.ensureFonts();
 
-    // Load every icon in parallel; a failed one simply becomes a placeholder.
+    // Load only the icons the card will actually draw; a failed one becomes a placeholder.
     const [agentImg, weaponImg, ...discImgs] = await Promise.all([
       this.loadIcon(data.iconUrl),
-      this.loadIcon(data.weapon?.iconUrl ?? null),
-      ...data.discs.map((d) => this.loadIcon(d.iconUrl)),
+      style.sections.weapon ? this.loadIcon(data.weapon?.iconUrl ?? null) : Promise.resolve(null),
+      ...data.discs.map((d) => (style.sections.discs ? this.loadIcon(d.iconUrl) : Promise.resolve(null))),
     ]);
 
-    const canvas = this.createCanvas(W, H);
+    const canvas = this.createCanvas(W, layout.height);
     const ctx = canvas.getContext('2d') as Ctx;
 
-    this.drawBackground(ctx);
-    this.drawHeader(ctx, data, agentImg);
-    this.drawWeapon(ctx, data, weaponImg);
-    this.drawStats(ctx, data);
-    this.drawDiscs(ctx, data, discImgs);
-    this.drawFooter(ctx, options);
+    this.drawBackground(ctx, C, layout.height);
+    this.drawHeader(ctx, data, agentImg, options.score ?? null, C, style, layout.headerH);
+    if (layout.weaponY !== null) this.drawWeapon(ctx, data, weaponImg, C, layout.weaponY);
+    if (layout.stats) this.drawStats(ctx, data, C, layout.stats, style);
+    if (layout.discs) this.drawDiscs(ctx, data, discImgs, C, layout.discs);
+    this.drawFooter(ctx, options, C, layout.footerY);
 
     return this.toBlob(canvas);
+  }
+
+  /** Public so the layout rules can be tested without a canvas. */
+  computeLayout(style: CardStyle): Layout {
+    let y = PAD;
+
+    const headerH = style.sections.skills ? HEADER_H_FULL : HEADER_H_SLIM;
+    y += headerH;
+
+    let weaponY: number | null = null;
+    if (style.sections.weapon) {
+      y += GAP;
+      weaponY = y;
+      y += WEAPON_H;
+    }
+
+    let stats: Layout['stats'] = null;
+    if (style.sections.stats) {
+      y += GAP;
+      const rows = style.statsMode === 'key' ? 3 : 6;
+      const h = 64 + rows * STATS_ROW_H + 20;
+      stats = { y, h, rows };
+      y += h;
+    }
+
+    let discs: Layout['discs'] = null;
+    if (style.sections.discs) {
+      y += GAP;
+      const titleY = y + 32;
+      const top = titleY + 24;
+      discs = { titleY, top };
+      y = top + 3 * DISC_CELL_H + 2 * DISC_ROW_GAP;
+    }
+
+    const footerY = y + FOOTER_GAP;
+    return { headerH, weaponY, stats, discs, footerY, height: footerY + FOOTER_BOTTOM };
   }
 
   // ─── Environment hooks (overridable, e.g. in tests) ─────────────────────────
@@ -249,7 +302,7 @@ export class BuildCardService {
     ctx.closePath();
   }
 
-  private panel(ctx: Ctx, x: number, y: number, w: number, h: number, r = 28): void {
+  private panel(ctx: Ctx, C: Palette, x: number, y: number, w: number, h: number, r = 28): void {
     this.roundRect(ctx, x, y, w, h, r);
     ctx.fillStyle = C.card;
     ctx.fill();
@@ -287,6 +340,7 @@ export class BuildCardService {
   /** Draws an icon scaled to cover a rounded square, or a placeholder if it failed to load. */
   private icon(
     ctx: Ctx,
+    C: Palette,
     img: CanvasImageSource | null,
     x: number,
     y: number,
@@ -345,30 +399,37 @@ export class BuildCardService {
 
   // ─── Sections ───────────────────────────────────────────────────────────────
 
-  private drawBackground(ctx: Ctx): void {
+  private drawBackground(ctx: Ctx, C: Palette, height: number): void {
     ctx.fillStyle = C.bg;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, W, height);
 
     const glow = (cx: number, cy: number, radius: number, color: string) => {
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-      g.addColorStop(0, this.withAlpha(color, 0.2));
+      g.addColorStop(0, this.withAlpha(color, C.glow));
       g.addColorStop(1, this.withAlpha(color, 0));
       ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(0, 0, W, height);
     };
     glow(0, 0, 900, C.accent);
-    glow(W, H, 1000, C.accent2);
+    glow(W, height, 1000, C.accent2);
   }
 
-  private drawHeader(ctx: Ctx, d: CardData, img: CanvasImageSource | null): void {
+  private drawHeader(
+    ctx: Ctx,
+    d: CardData,
+    img: CanvasImageSource | null,
+    score: { value: number; grade: string } | null,
+    C: Palette,
+    style: CardStyle,
+    h: number
+  ): void {
     const y = PAD;
-    const h = 330;
-    this.panel(ctx, PAD, y, INNER, h);
+    this.panel(ctx, C, PAD, y, INNER, h);
 
     const iconSize = h - 56;
     const iconX = PAD + 28;
     const iconY = y + 28;
-    this.icon(ctx, img, iconX, iconY, iconSize, 36, d.name);
+    this.icon(ctx, C, img, iconX, iconY, iconSize, 36, d.name);
 
     const tx = iconX + iconSize + 34;
     const tw = W - PAD - 28 - tx;
@@ -377,20 +438,40 @@ export class BuildCardService {
     this.text(ctx, this.fit(ctx, d.name, tw), tx, y + 100, C.text);
 
     // Pills
+    const rarityColor: Record<string, string> = { S: C.gold, A: C.accent2, B: C.accent };
     let px = tx;
     const py = y + 122;
-    if (d.rarity) px += this.pill(ctx, `${d.rarity}-Rank`, px, py, RARITY_COLOR[d.rarity] ?? C.accent) + 10;
+    if (d.rarity) px += this.pill(ctx, `${d.rarity}-Rank`, px, py, rarityColor[d.rarity] ?? C.accent) + 10;
     if (d.attribute) px += this.pill(ctx, d.attribute, px, py, C.accent) + 10;
     if (d.specialty) this.pill(ctx, d.specialty, px, py, C.accent);
+
+    // Build score pill, right-aligned on the level line
+    let levelWidth = tw;
+    if (score) {
+      const gradeColor = C.grade[score.grade as keyof Palette['grade']] ?? C.accent;
+      this.font(ctx, 700, 24);
+      const label = `Build ${score.value} · ${score.grade}`;
+      const w = ctx.measureText(label).width + 36;
+      this.roundRect(ctx, tx + tw - w, y + 170, w, 40, 20);
+      ctx.fillStyle = this.withAlpha(gradeColor, 0.16);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = gradeColor;
+      ctx.stroke();
+      this.text(ctx, label, tx + tw - w / 2, y + 199, gradeColor, 'center');
+      levelWidth = tw - w - 16;
+    }
 
     this.font(ctx, 500, 26);
     this.text(
       ctx,
-      this.fit(ctx, `Lv. ${d.level} · Promotion ${d.promotionLevel} · Mindscape ${d.mindscapeCinema}`, tw),
+      this.fit(ctx, `Lv. ${d.level} · Promotion ${d.promotionLevel} · Mindscape ${d.mindscapeCinema}`, levelWidth),
       tx,
       y + 206,
       C.muted
     );
+
+    if (!style.sections.skills) return;
 
     // Skill strip
     const skills = [...d.skills].sort((a, b) => SKILL_ORDER.indexOf(a.type) - SKILL_ORDER.indexOf(b.type));
@@ -411,10 +492,9 @@ export class BuildCardService {
     });
   }
 
-  private drawWeapon(ctx: Ctx, d: CardData, img: CanvasImageSource | null): void {
-    const y = PAD + 330 + GAP;
-    const h = 136;
-    this.panel(ctx, PAD, y, INNER, h);
+  private drawWeapon(ctx: Ctx, d: CardData, img: CanvasImageSource | null, C: Palette, y: number): void {
+    const h = WEAPON_H;
+    this.panel(ctx, C, PAD, y, INNER, h);
 
     const w = d.weapon;
     if (!w) {
@@ -424,7 +504,7 @@ export class BuildCardService {
     }
 
     const iconSize = 92;
-    this.icon(ctx, img, PAD + 28, y + 22, iconSize, 22, w.name);
+    this.icon(ctx, C, img, PAD + 28, y + 22, iconSize, 22, w.name);
 
     const tx = PAD + 28 + iconSize + 24;
     const tw = W - PAD - 28 - tx;
@@ -444,22 +524,30 @@ export class BuildCardService {
     this.text(ctx, this.fit(ctx, stats, tw), tx, y + 114, C.accent);
   }
 
-  private drawStats(ctx: Ctx, d: CardData): void {
-    const y = PAD + 330 + GAP + 136 + GAP;
-    const rows = 6;
-    const rowH = 42;
-    const h = 64 + rows * rowH + 20;
-    this.panel(ctx, PAD, y, INNER, h);
+  private drawStats(
+    ctx: Ctx,
+    d: CardData,
+    C: Palette,
+    box: { y: number; h: number; rows: number },
+    style: CardStyle
+  ): void {
+    const { y, h, rows } = box;
+    this.panel(ctx, C, PAD, y, INNER, h);
 
     this.font(ctx, 700, 20);
-    this.text(ctx, 'STATS', PAD + 28, y + 42, C.muted);
+    this.text(ctx, style.statsMode === 'key' ? 'KEY STATS' : 'STATS', PAD + 28, y + 42, C.muted);
+
+    const shown = style.statsMode === 'key' ? STATS.filter((s) => KEY_STAT_KEYS.includes(s.key)) : STATS;
+    // Keep the key-stat order (HP, ATK, DEF | CRIT Rate, CRIT DMG, DMG Bonus) regardless of STATS order.
+    const ordered =
+      style.statsMode === 'key' ? KEY_STAT_KEYS.map((k) => shown.find((s) => s.key === k)!).filter(Boolean) : shown;
 
     const colW = (INNER - 56 - 40) / 2;
-    STATS.forEach((stat, i) => {
+    ordered.forEach((stat, i) => {
       const col = Math.floor(i / rows);
       const row = i % rows;
       const x = PAD + 28 + col * (colW + 40);
-      const ry = y + 64 + row * rowH;
+      const ry = y + 64 + row * STATS_ROW_H;
 
       if (row > 0) {
         ctx.fillStyle = C.border;
@@ -474,33 +562,34 @@ export class BuildCardService {
     });
   }
 
-  private drawDiscs(ctx: Ctx, d: CardData, imgs: (CanvasImageSource | null)[]): void {
-    const statsBottom = PAD + 330 + GAP + 136 + GAP + (64 + 6 * 42 + 20);
-    const titleY = statsBottom + GAP + 32;
+  private drawDiscs(
+    ctx: Ctx,
+    d: CardData,
+    imgs: (CanvasImageSource | null)[],
+    C: Palette,
+    box: { titleY: number; top: number }
+  ): void {
     this.font(ctx, 700, 20);
-    this.text(ctx, 'DRIVE DISCS', PAD + 4, titleY, C.muted);
+    this.text(ctx, 'DRIVE DISCS', PAD + 4, box.titleY, C.muted);
 
     const cellW = (INNER - GAP) / 2;
-    const cellH = 244;
-    const rowGap = 16;
-    const top = titleY + 24;
 
     for (let slot = 1; slot <= 6; slot++) {
       const col = (slot - 1) % 2;
       const row = Math.floor((slot - 1) / 2);
       const x = PAD + col * (cellW + GAP);
-      const y = top + row * (cellH + rowGap);
+      const y = box.top + row * (DISC_CELL_H + DISC_ROW_GAP);
 
       const index = d.discs.findIndex((disc) => disc.slot === slot);
       if (index === -1) {
-        this.drawEmptyDisc(ctx, slot, x, y, cellW, cellH);
+        this.drawEmptyDisc(ctx, C, slot, x, y, cellW, DISC_CELL_H);
       } else {
-        this.drawDisc(ctx, d.discs[index], imgs[index] ?? null, x, y, cellW, cellH);
+        this.drawDisc(ctx, C, d.discs[index], imgs[index] ?? null, x, y, cellW, DISC_CELL_H);
       }
     }
   }
 
-  private drawEmptyDisc(ctx: Ctx, slot: number, x: number, y: number, w: number, h: number): void {
+  private drawEmptyDisc(ctx: Ctx, C: Palette, slot: number, x: number, y: number, w: number, h: number): void {
     this.roundRect(ctx, x, y, w, h, 24);
     ctx.fillStyle = this.withAlpha(C.card, 0.5);
     ctx.fill();
@@ -515,6 +604,7 @@ export class BuildCardService {
 
   private drawDisc(
     ctx: Ctx,
+    C: Palette,
     disc: CardData['discs'][number],
     img: CanvasImageSource | null,
     x: number,
@@ -522,10 +612,10 @@ export class BuildCardService {
     w: number,
     h: number
   ): void {
-    this.panel(ctx, x, y, w, h, 24);
+    this.panel(ctx, C, x, y, w, h, 24);
 
     const iconSize = 76;
-    this.icon(ctx, img, x + 18, y + 18, iconSize, 18, disc.setName ?? `D${disc.slot}`);
+    this.icon(ctx, C, img, x + 18, y + 18, iconSize, 18, disc.setName ?? `D${disc.slot}`);
 
     const tx = x + 18 + iconSize + 16;
     const right = x + w - 18;
@@ -577,8 +667,7 @@ export class BuildCardService {
     });
   }
 
-  private drawFooter(ctx: Ctx, options: BuildCardOptions): void {
-    const y = H - 44;
+  private drawFooter(ctx: Ctx, options: BuildCardOptions, C: Palette, y: number): void {
     this.font(ctx, 600, 22);
     this.text(ctx, 'ZZZ Companion', PAD, y, C.muted);
 

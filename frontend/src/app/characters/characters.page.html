@@ -115,6 +115,7 @@
           <span class="agent-meta">
             <span class="agent-level">Lv. {{ agent.level }}</span>
             <span class="agent-rarity" *ngIf="agent.rarity">{{ agent.rarity }}</span>
+            <span class="score-badge" *ngIf="scoreOf(agent) as s" [ngClass]="'grade-' + s.grade" title="Estimated build score">{{ s.grade }} {{ s.score }}</span>
           </span>
           <span class="agent-attribute" *ngIf="agent.attribute">{{ agent.attribute }} · {{ agent.specialty }}</span>
         </button>

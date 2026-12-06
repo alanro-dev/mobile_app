@@ -30,10 +30,72 @@
         <input type="checkbox" [checked]="showPlayer && !!playerName" [disabled]="!playerName" (change)="onToggle('player', $event)" />
         <span>Show player name</span>
       </label>
+      <label class="option" *ngIf="score">
+        <input type="checkbox" [checked]="showScore" (change)="onToggle('score', $event)" />
+        <span>Show build score</span>
+      </label>
       <label class="option" [class.disabled]="!uid">
         <input type="checkbox" [checked]="showUid && !!uid" [disabled]="!uid" (change)="onToggle('uid', $event)" />
         <span>Show UID</span>
       </label>
+    </div>
+
+    <button class="customize-toggle" type="button" (click)="toggleStylePanel()" [attr.aria-expanded]="showStyle">
+      <ion-icon name="color-palette-outline"></ion-icon>
+      <span>Customize</span>
+      <ion-icon class="caret" [class.open]="showStyle" name="chevron-down-outline"></ion-icon>
+    </button>
+
+    <div class="style-panel" *ngIf="showStyle">
+      <div class="style-group">
+        <span class="style-label">Theme</span>
+        <div class="seg">
+          <button type="button" *ngFor="let t of themes" [class.active]="style.theme === t.id" (click)="setTheme(t.id)">{{ t.label }}</button>
+        </div>
+      </div>
+
+      <div class="style-group">
+        <span class="style-label">Accent</span>
+        <div class="swatches">
+          <button type="button" class="swatch auto" [class.active]="style.accent === null" (click)="setAccent(null)">Auto</button>
+          <button
+            type="button"
+            class="swatch"
+            *ngFor="let c of accentPresets"
+            [style.background]="c"
+            [class.active]="style.accent === c"
+            [attr.aria-label]="'Accent ' + c"
+            (click)="setAccent(c)"
+          ></button>
+          <label class="swatch custom" title="Pick any colour">
+            <input type="color" [value]="accentValue" (input)="onCustomAccent($event)" aria-label="Custom accent colour" />
+          </label>
+        </div>
+      </div>
+
+      <div class="style-group">
+        <span class="style-label">Sections</span>
+        <div class="toggles">
+          <button
+            type="button"
+            class="toggle"
+            *ngFor="let s of sectionOptions"
+            [class.active]="style.sections[s.key]"
+            [attr.aria-pressed]="style.sections[s.key]"
+            (click)="toggleSection(s.key)"
+          >{{ s.label }}</button>
+        </div>
+      </div>
+
+      <div class="style-group" [class.disabled]="!style.sections.stats">
+        <span class="style-label">Stats shown</span>
+        <div class="seg">
+          <button type="button" [class.active]="style.statsMode === 'all'" [disabled]="!style.sections.stats" (click)="setStatsMode('all')">All 12</button>
+          <button type="button" [class.active]="style.statsMode === 'key'" [disabled]="!style.sections.stats" (click)="setStatsMode('key')">Key 6</button>
+        </div>
+      </div>
+
+      <button type="button" class="link-btn" (click)="resetStyle()">Reset to default</button>
     </div>
 
     <div class="actions">

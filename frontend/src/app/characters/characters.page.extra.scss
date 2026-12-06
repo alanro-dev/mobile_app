@@ -249,3 +249,20 @@
 @media (prefers-reduced-motion: reduce) {
   .sk { animation: none; }
 }
+
+// ─── Build score badge on agent cards ───────────────────────────────────────
+.score-badge {
+  --grade: #5b7fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--grade);
+  color: var(--grade);
+
+  &.grade-S { --grade: #fbbf24; }
+  &.grade-A { --grade: #34d399; }
+  &.grade-B { --grade: #5b7fff; }
+  &.grade-C { --grade: #7b82a8; }
+  &.grade-D { --grade: #ff5f6d; }
+}

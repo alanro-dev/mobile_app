@@ -13,6 +13,18 @@ import { CommonModule } from '@angular/common';
 import { IonIcon, IonSpinner } from '@ionic/angular';
 
 import { BuildCardOptions, BuildCardService } from '../services/build-card.service';
+import {
+  ACCENT_PRESETS,
+  CARD_THEMES,
+  CardSections,
+  CardStyle,
+  CardTheme,
+  SECTION_OPTIONS,
+  StatsMode,
+  defaultAccent,
+  normalizeHex,
+  sanitizeCardStyle,
+} from '../services/card-style';
 import { AgentSummary } from '../services/zzz-profile.service';
 
 /**
@@ -35,6 +47,8 @@ export class BuildCardPreviewComponent implements OnInit, OnDestroy {
   @Input() agent!: AgentSummary;
   @Input() playerName: string | null = null;
   @Input() uid: string | null = null;
+  /** Estimated build score; when set, the card can print it (on by default). */
+  @Input() score: { value: number; grade: string } | null = null;
   @Output() closed = new EventEmitter<void>();
 
   imageUrl: string | null = null;
@@ -45,9 +59,19 @@ export class BuildCardPreviewComponent implements OnInit, OnDestroy {
   // Privacy: the player's name is on by default, the UID is opt-in.
   showPlayer = true;
   showUid = false;
+  showScore = true;
+
+  // Appearance (theme, accent, sections). Remembered on this device.
+  readonly themes = CARD_THEMES;
+  readonly accentPresets = ACCENT_PRESETS;
+  readonly sectionOptions = SECTION_OPTIONS;
+  style: CardStyle = sanitizeCardStyle(null);
+  showStyle = false;
 
   private blob: Blob | null = null;
   private renderToken = 0;
+  private renderTimer: ReturnType<typeof setTimeout> | null = null;
+  private static readonly STYLE_KEY = 'zzz.cardStyle';
 
   constructor(
     private cards: BuildCardService,
@@ -56,11 +80,13 @@ export class BuildCardPreviewComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.canShare = this.supportsFileShare();
+    this.style = this.loadStyle();
     void this.render();
   }
 
   ngOnDestroy(): void {
     this.renderToken++; // ignore any render still in flight
+    if (this.renderTimer) clearTimeout(this.renderTimer);
     this.revoke();
   }
 
@@ -73,10 +99,11 @@ export class BuildCardPreviewComponent implements OnInit, OnDestroy {
     if (event.target === event.currentTarget) this.close();
   }
 
-  onToggle(option: 'player' | 'uid', event: Event): void {
+  onToggle(option: 'player' | 'uid' | 'score', event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
     if (option === 'player') this.showPlayer = checked;
-    else this.showUid = checked;
+    else if (option === 'uid') this.showUid = checked;
+    else this.showScore = checked;
     void this.render();
   }
 
@@ -91,6 +118,8 @@ export class BuildCardPreviewComponent implements OnInit, OnDestroy {
       uid: this.uid,
       showPlayer: this.showPlayer,
       showUid: this.showUid,
+      score: this.showScore ? this.score : null,
+      style: this.style,
     };
 
     try {
@@ -107,6 +136,74 @@ export class BuildCardPreviewComponent implements OnInit, OnDestroy {
         this.rendering = false;
         this.changeDetector.detectChanges();
       }
+    }
+  }
+
+  // ── Appearance ──────────────────────────────────────────────────────────────
+
+  /** Colour shown in the custom-colour input: the chosen accent, or the theme's own. */
+  get accentValue(): string {
+    return this.style.accent ?? defaultAccent(this.style.theme);
+  }
+
+  setTheme(theme: CardTheme): void {
+    this.applyStyle({ ...this.style, theme });
+  }
+
+  /** null = back to the theme's own accent. */
+  setAccent(hex: string | null): void {
+    this.applyStyle({ ...this.style, accent: hex });
+  }
+
+  /** Fires continuously while the colour picker is dragged, so rendering is debounced. */
+  onCustomAccent(event: Event): void {
+    const hex = normalizeHex((event.target as HTMLInputElement).value);
+    if (hex) this.applyStyle({ ...this.style, accent: hex }, 200);
+  }
+
+  toggleSection(key: keyof CardSections): void {
+    this.applyStyle({ ...this.style, sections: { ...this.style.sections, [key]: !this.style.sections[key] } });
+  }
+
+  setStatsMode(mode: StatsMode): void {
+    this.applyStyle({ ...this.style, statsMode: mode });
+  }
+
+  resetStyle(): void {
+    this.applyStyle(sanitizeCardStyle(null));
+  }
+
+  toggleStylePanel(): void {
+    this.showStyle = !this.showStyle;
+    this.changeDetector.detectChanges();
+  }
+
+  private applyStyle(next: CardStyle, delayMs = 0): void {
+    this.style = sanitizeCardStyle(next);
+    this.saveStyle();
+    this.changeDetector.detectChanges();
+
+    if (this.renderTimer) clearTimeout(this.renderTimer);
+    if (delayMs > 0) {
+      this.renderTimer = setTimeout(() => void this.render(), delayMs);
+    } else {
+      void this.render();
+    }
+  }
+
+  private loadStyle(): CardStyle {
+    try {
+      return sanitizeCardStyle(JSON.parse(localStorage.getItem(BuildCardPreviewComponent.STYLE_KEY) ?? 'null'));
+    } catch {
+      return sanitizeCardStyle(null);
+    }
+  }
+
+  private saveStyle(): void {
+    try {
+      localStorage.setItem(BuildCardPreviewComponent.STYLE_KEY, JSON.stringify(this.style));
+    } catch {
+      // Storage unavailable: the style just won't be remembered.
     }
   }
 

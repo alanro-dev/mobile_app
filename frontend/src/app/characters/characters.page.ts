@@ -14,9 +14,11 @@ import { AppTabBarComponent } from '../app-tab-bar/app-tab-bar.component';
 import { AgentSummary, ZzzProfileService } from '../services/zzz-profile.service';
 import { FavoritesService } from '../services/favorites.service';
 import { ZzzDiffService } from '../services/zzz-diff.service';
+import { BuildScoreService } from '../services/build-score.service';
+import { Grade } from '../services/build-score';
 
 type FilterKey = 'attribute' | 'specialty' | 'rarity';
-type SortKey = 'level' | 'name' | 'rarity' | 'atk' | 'hp' | 'critRate' | 'critDmg';
+type SortKey = 'level' | 'name' | 'rarity' | 'buildScore' | 'atk' | 'hp' | 'critRate' | 'critDmg';
 
 interface FilterGroup {
   key: FilterKey;
@@ -52,6 +54,7 @@ export class CharactersPage implements ViewWillEnter {
     { key: 'level', label: 'Level (high to low)' },
     { key: 'name', label: 'Name (A–Z)' },
     { key: 'rarity', label: 'Rarity' },
+    { key: 'buildScore', label: 'Build score' },
     { key: 'atk', label: 'ATK' },
     { key: 'hp', label: 'HP' },
     { key: 'critRate', label: 'CRIT Rate' },
@@ -65,6 +68,7 @@ export class CharactersPage implements ViewWillEnter {
     rarity: new Set(),
   };
   private favorites = new Set<string>();
+  private scores = new Map<string, { score: number; grade: Grade }>();
 
   // Precomputed (not a getter) so the list isn't rebuilt on every change-detection pass.
   visibleAgents: AgentSummary[] = [];
@@ -76,6 +80,7 @@ export class CharactersPage implements ViewWillEnter {
     private profileService: ZzzProfileService,
     private favoritesService: FavoritesService,
     private diffService: ZzzDiffService,
+    private buildScores: BuildScoreService,
     private router: Router,
     private toastCtrl: ToastController,
     private changeDetector: ChangeDetectorRef
@@ -100,6 +105,7 @@ export class CharactersPage implements ViewWillEnter {
         this.fetchedAt = profile.fetchedAt;
         this.agents = profile.agents ?? [];
         this.favorites = this.favoritesService.load(profile.uid);
+        this.computeScores();
         this.buildFilterGroups();
         this.applyView();
         done?.();
@@ -224,6 +230,22 @@ export class CharactersPage implements ViewWillEnter {
     return this.searchTerm.trim() !== '' || this.activeFilterCount > 0;
   }
 
+  // ── Build score ─────────────────────────────────────────────────────────────
+
+  /** Estimated build score per agent (only agents that have discs equipped). */
+  private computeScores(): void {
+    this.scores = new Map();
+    for (const agent of this.agents) {
+      if (!agent.discs || agent.discs.length === 0) continue;
+      const result = this.buildScores.scoreAgent(this.uid ?? '', agent);
+      this.scores.set(this.keyOf(agent), { score: result.score, grade: result.grade });
+    }
+  }
+
+  scoreOf(agent: AgentSummary): { score: number; grade: Grade } | null {
+    return this.scores.get(this.keyOf(agent)) ?? null;
+  }
+
   // ── Favorites ───────────────────────────────────────────────────────────────
 
   private keyOf(agent: AgentSummary): string {
@@ -276,6 +298,8 @@ export class CharactersPage implements ViewWillEnter {
     switch (this.sortKey) {
       case 'rarity':
         return RARITY_RANK[agent.rarity ?? ''] ?? 0;
+      case 'buildScore':
+        return this.scoreOf(agent)?.score ?? -1; // agents without discs sort last
       case 'atk':
       case 'hp':
       case 'critRate':
